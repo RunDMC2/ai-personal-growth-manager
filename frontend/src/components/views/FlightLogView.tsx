@@ -120,6 +120,110 @@ function formatHours(hours: number): string {
 const sortTasks = (ts: Task[]) =>
   [...ts].sort((a, b) => a.due_by.localeCompare(b.due_by) || a.name.localeCompare(b.name));
 
+// ----- Points data -----
+
+type PointTask = {
+  id: number;
+  name: string;
+  points: number; // calculated on the backend from due date vs completion date
+  completed_on: string; // YYYY-MM-DD
+  due_by: string; // YYYY-MM-DD
+};
+type PointDay = { date: string; points: number; tasks: PointTask[] };
+type WeekPoints = { weekly: number; days: PointDay[] }; // days: Mon -> Sun
+
+const POINT_DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function mondayKey() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return toKey(d);
+}
+
+/** [name, points, days early] per weekday, Mon -> Sun. FILLER until the endpoint exists. */
+const FILLER: [string, number, number][][] = [
+  [["Send invoice to Dana", 16, 2], ["Update project tracker", 10, 0]],
+  [["Pay electricity bill", 13, 1], ["Schedule team 1:1s", 10, 0], ["Outline blog post", 13, 1]],
+  [["Submit expense report", 16, 2]],
+  [["Renew gym membership", 10, 0], ["Book flights", 13, 1]],
+  [["Reply to housing inquiry", 10, 0], ["Book dentist appointment", 13, 1]],
+  [["Laundry and meal prep", 10, 0]],
+  [],
+];
+
+/** FILLER: stands in for GET /sheets/to-do/points/:weekStart. Days after today have no tasks. */
+function fillerWeek(weekStart: string, todayKey: string): WeekPoints {
+  const days = FILLER.map((list, i) => {
+    const d = parseKey(weekStart);
+    d.setDate(d.getDate() + i);
+    const date = toKey(d);
+    const tasks: PointTask[] =
+      date > todayKey
+        ? []
+        : list.map(([name, points, early], j) => {
+            const due = parseKey(date);
+            due.setDate(due.getDate() + early);
+            return { id: i * 10 + j, name, points, completed_on: date, due_by: toKey(due) };
+          });
+    return { date, points: tasks.reduce((s, t) => s + t.points, 0), tasks };
+  });
+  return { weekly: days.reduce((s, d) => s + d.points, 0), days };
+}
+
+function timingLabel(t: PointTask) {
+  const diff = Math.round((parseKey(t.due_by).getTime() - parseKey(t.completed_on).getTime()) / 86_400_000);
+  if (diff > 0) return `${diff}d early`;
+  if (diff === 0) return "On time";
+  return `${-diff}d late`;
+}
+
+function useWeekPoints() {
+  const [points, setPoints] = useState<WeekPoints | null>(null);
+  useEffect(() => {
+    const weekStart = mondayKey();
+    const load = async () => {
+      try {
+        const res = await fetch(`${API}/sheets/to-do/points/${weekStart}`);
+        if (!res.ok) throw new Error(String(res.status));
+        setPoints(await res.json());
+      } catch {
+        // No endpoint yet: fall back to filler (remove this once the backend returns real data).
+        setPoints((p) => p ?? fillerWeek(weekStart, toKey(new Date())));
+      }
+    };
+    load();
+    const t = setInterval(load, 10_000); // same cadence as the task list
+    return () => clearInterval(t);
+  }, []);
+  return points;
+}
+
+/** Counts up to `target`; skipped for reduced-motion users. */
+function useCountUp(target: number, ms = 700) {
+  const [value, setValue] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      from.current = target;
+      setValue(target);
+      return;
+    }
+    const start = performance.now();
+    const begin = from.current;
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / ms);
+      from.current = begin + (target - begin) * (1 - Math.pow(1 - p, 3));
+      setValue(from.current);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return Math.round(value);
+}
+
 // ----- Data hook -----
 
 function useTasks() {
@@ -217,15 +321,93 @@ function TaskRow(props: {
   );
 }
 
+// ----- Points column -----
+
+function Chevron() {
+  return (
+    <svg className="fl-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+function PointsColumn(props: {
+  points: WeekPoints | null;
+  todayKey: string;
+  open: boolean;
+  openDay: string | null;
+  onToggleDay: (date: string) => void;
+}) {
+  const { points, todayKey, open, openDay, onToggleDay } = props;
+  return (
+    <aside className="fl-side" id="fl-points-panel" aria-hidden={!open} aria-label="Points by day">
+      <div className="fl-side-inner">
+        <p className="asc-eyebrow">This week</p>
+        {(points?.days ?? []).map((d, i) => {
+          const future = d.date > todayKey;
+          const expanded = openDay === d.date;
+          return (
+            <div key={d.date}>
+              <button
+                type="button"
+                className={`fl-pday${expanded ? " on" : ""}${d.date === todayKey ? " today" : ""}`}
+                aria-expanded={expanded}
+                disabled={future}
+                onClick={() => onToggleDay(d.date)}
+              >
+                <span className="fl-pday-name">
+                  {POINT_DAY_NAMES[i]}
+                  <small>{parseKey(d.date).getDate()}</small>
+                </span>
+                <span className="fl-pday-pts">{future ? "–" : `${d.points} pts`}</span>
+                <Chevron />
+              </button>
+              <div className={`fl-expand${expanded ? " open" : ""}`}>
+                <div>
+                  {d.tasks.length === 0 ? (
+                    <p className="fl-pday-empty">No tasks completed.</p>
+                  ) : (
+                    d.tasks.map((t) => (
+                      <div className="fl-ptask" key={t.id}>
+                        <div className="fl-ptask-main">
+                          <span className="fl-ptask-name">{t.name}</span>
+                          <span className="fl-ptask-meta">
+                            Completed{" "}
+                            {parseKey(t.completed_on).toLocaleDateString("en-US", {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            })}{" "}
+                            · {timingLabel(t)}
+                          </span>
+                        </div>
+                        <span className="fl-chip">+{t.points}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
 // ----- View -----
 
 export default function FlightLogView() {
   useScheduler("update_todo_list");
 
   const { tasks, error, schedule, dragging } = useTasks();
+  const points = useWeekPoints();
   const [mode, setMode] = useState<Mode>("due");
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
+  const [pointsOpen, setPointsOpen] = useState(false);
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  const weeklyShown = useCountUp(points?.weekly ?? 0);
 
   // Fallback for drags that end outside any drop zone (e.g. dropped on the
   // page background, or cancelled with Esc) — "dragend" always fires on
@@ -334,62 +516,91 @@ export default function FlightLogView() {
 
   return (
     <div className="asc-view">
-      <div className="asc-section-head">
-        <h2>{mode === "due" ? "Open this week" : "Plan your week"}</h2>
-        <div className="fl-toggle" role="tablist" aria-label="View mode">
-          <button
-            className="fl-toggle-due"
-            role="tab"
-            aria-selected={mode === "due"}
-            onClick={() => setMode("due")}
-          >
-            By due date
-          </button>
-          <button
-            className="fl-toggle-custom"
-            role="tab"
-            aria-selected={mode === "custom"}
-            onClick={() => setMode("custom")}
-          >
-            Custom
-          </button>
+      <div className={`fl-layout${pointsOpen ? " open" : ""}`}>
+        <div className="fl-main">
+          <div className="asc-section-head fl-head">
+            {/* Weekly points: click to slide in the day-by-day column */}
+            <button
+              type="button"
+              className={`fl-score${pointsOpen ? " open" : ""}`}
+              aria-expanded={pointsOpen}
+              aria-controls="fl-points-panel"
+              onClick={() => {
+                setPointsOpen((o) => !o);
+                setOpenDay(null);
+              }}
+            >
+              <span className="fl-score-num">{weeklyShown}</span>
+              <span className="fl-score-label">points this week</span>
+              <span className="fl-score-hint">
+                {pointsOpen ? "Hide days" : "See by day"}
+                <Chevron />
+              </span>
+            </button>
+            <div className="fl-toggle" role="tablist" aria-label="View mode">
+              <button
+                className="fl-toggle-due"
+                role="tab"
+                aria-selected={mode === "due"}
+                onClick={() => setMode("due")}
+              >
+                By due date
+              </button>
+              <button
+                className="fl-toggle-custom"
+                role="tab"
+                aria-selected={mode === "custom"}
+                onClick={() => setMode("custom")}
+              >
+                Custom
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <p className="fl-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {mode === "custom" && (
+            <>
+              <div className="asc-section-head">
+                <h2>Unscheduled</h2>
+                <span className="asc-section-note">{pool.length} to place</span>
+              </div>
+              <div
+                className={`asc-card fl-pool${overKey === POOL ? " fl-over" : ""}`}
+                {...zoneProps(POOL)}
+              >
+                {pool.map((t) => renderTask(t, true))}
+                {pool.length === 0 && <div className="fl-empty">Everything is scheduled.</div>}
+              </div>
+              <div className="asc-section-head">
+                <h2>Next 7 days</h2>
+              </div>
+            </>
+          )}
+
+          <div className="asc-card">
+            {mode === "due" ? renderDays(dueOn, false) : renderDays(plannedOn, true)}
+          </div>
+
+          <p style={{ fontSize: 12, color: "var(--text-dimmer)", marginTop: 14 }}>
+            {mode === "due"
+              ? "Tasks are logged and checked off in your sheet — this view just keeps score. To add or edit a task, open growth-log.xlsx."
+              : "Drag tasks onto a day, or use the menu on each task. Your plan is saved here, not in the sheet."}
+          </p>
         </div>
+
+        <PointsColumn
+          points={points}
+          todayKey={todayKey}
+          open={pointsOpen}
+          openDay={openDay}
+          onToggleDay={(date) => setOpenDay((cur) => (cur === date ? null : date))}
+        />
       </div>
-
-      {error && (
-        <p className="fl-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {mode === "custom" && (
-        <>
-          <div className="asc-section-head">
-            <h2>Unscheduled</h2>
-            <span className="asc-section-note">{pool.length} to place</span>
-          </div>
-          <div
-            className={`asc-card fl-pool${overKey === POOL ? " fl-over" : ""}`}
-            {...zoneProps(POOL)}
-          >
-            {pool.map((t) => renderTask(t, true))}
-            {pool.length === 0 && <div className="fl-empty">Everything is scheduled.</div>}
-          </div>
-          <div className="asc-section-head">
-            <h2>Next 7 days</h2>
-          </div>
-        </>
-      )}
-
-      <div className="asc-card">
-        {mode === "due" ? renderDays(dueOn, false) : renderDays(plannedOn, true)}
-      </div>
-
-      <p style={{ fontSize: 12, color: "var(--text-dimmer)", marginTop: 14 }}>
-        {mode === "due"
-          ? "Tasks are logged and checked off in your sheet — this view just keeps score. To add or edit a task, open growth-log.xlsx."
-          : "Drag tasks onto a day, or use the menu on each task. Your plan is saved here, not in the sheet."}
-      </p>
     </div>
   );
 }

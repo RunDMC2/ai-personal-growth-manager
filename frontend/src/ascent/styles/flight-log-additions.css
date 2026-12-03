@@ -198,3 +198,65 @@
     transition: background 0.12s;
   }
 }
+
+/* Flight Log points: big weekly number + slide-in day column. Same folder as flight-log-additions.css. */
+
+/* Weekly score button */
+.ascent-app .fl-score{display:inline-flex; align-items:baseline; flex-wrap:wrap; gap:2px 12px; margin:0; padding:12px 22px; border-radius:16px; text-align:left; cursor:pointer; font:inherit; background:var(--hub-bg, #F4F2F9); border:2px solid var(--hub-border, #DDD8EA); box-shadow:0 0 0 8px rgba(120, 105, 170, 0.07); color:var(--hub-text, #5E5480); transition:border-color .15s ease, box-shadow .15s ease;}
+.ascent-app .fl-score-num{font-family:inherit; font-weight:700; font-size:2.5rem; line-height:1; color:inherit;}
+.ascent-app .fl-score-label{font-family:inherit; font-size:0.85rem; font-weight:400; opacity:.75;}
+.ascent-app .fl-score-hint{display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; opacity:.75;}
+.ascent-app .fl-score:hover{border-color:var(--hub-text, #5E5480);}
+.ascent-app .fl-score .fl-chev{transition:transform .3s ease;}
+.ascent-app .fl-score.open .fl-chev{transform:rotate(180deg);}
+.ascent-app .fl-score:focus-visible{outline:2px solid var(--purple); outline-offset:6px; border-radius:8px;}
+
+/* Score sits where the "Open this week" title was */
+.ascent-app .fl-head{align-items:center; margin:0 0 20px;}
+
+/* Done tasks: very subtle baby-blue wash (overrides the old gradient) */
+.ascent-app .asc-log-day .asc-log-task:has(.asc-pill.done){background:linear-gradient(90deg, rgba(96,190,255,0.42), rgba(167,139,250,0.26) 55%, rgba(244,114,182,0.40)); border-left-color:#5BB8F0;}/* Layout: the column slides in and pushes the task list narrower */
+.ascent-app .fl-layout{display:flex; align-items:flex-start;}
+.ascent-app .fl-main{flex:1; min-width:0;}
+.ascent-app .fl-side{flex:none; width:0; margin-left:0; overflow:hidden; opacity:0; visibility:hidden;
+  transition:width .55s cubic-bezier(.2,.8,.2,1), margin-left .55s cubic-bezier(.2,.8,.2,1), opacity .3s ease, visibility 0s .55s;}
+.ascent-app .fl-layout.open .fl-side{width:320px; margin-left:28px; opacity:1; visibility:visible;
+  transition:width .55s cubic-bezier(.2,.8,.2,1), margin-left .55s cubic-bezier(.2,.8,.2,1), opacity .4s ease .15s, visibility 0s;}
+.ascent-app .fl-side-inner{width:320px; padding-top:6px;}
+
+/* Day rows */
+.ascent-app .fl-pday{width:100%; display:grid; grid-template-columns:48px 1fr auto 14px; align-items:center; gap:10px; margin-bottom:6px; padding:10px 14px; border:1px solid var(--border); border-radius:var(--radius-md); background:var(--surface); font:inherit; color:var(--text); text-align:left; cursor:pointer; transition:border-color .15s ease, background .15s ease;}
+.ascent-app .fl-pday:hover:not(:disabled){border-color:var(--border-strong);}
+.ascent-app .fl-pday.on{background:var(--wash); border-color:#5E5480;}
+.ascent-app .fl-pday:disabled{opacity:.4; cursor:default;}
+.ascent-app .fl-pday:focus-visible{outline:2px solid var(--purple); outline-offset:-2px;}
+.ascent-app .fl-pday-name{display:flex; flex-direction:column; font-size:13px; line-height:1.2;}
+.ascent-app .fl-pday-name small{font-size:11px; color:var(--text-dim);}
+.ascent-app .fl-pday.today .fl-pday-name{font-weight:700;}
+.ascent-app .fl-pday-pts{font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:15px; text-align:right; color:var(--text);}
+.ascent-app .fl-pday .fl-chev{transition:transform .25s ease; color:var(--text-dim);}
+.ascent-app .fl-pday.on .fl-chev{transform:rotate(90deg);}
+
+/* Expanding list of completed tasks (animates height without measuring) */
+.ascent-app .fl-expand{display:grid; grid-template-rows:0fr; visibility:hidden; transition:grid-template-rows .3s ease, visibility 0s .3s;}
+.ascent-app .fl-expand.open{grid-template-rows:1fr; visibility:visible; transition:grid-template-rows .3s ease, visibility 0s;}
+.ascent-app .fl-expand > div{overflow:hidden; min-height:0;}
+.ascent-app .fl-ptask{display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0 0 6px 10px; padding:10px 12px; border-left:2px solid var(--border-strong); background:var(--wash); border-radius:0 var(--radius-sm) var(--radius-sm) 0;}
+.ascent-app .fl-ptask:last-child{margin-bottom:10px;}
+.ascent-app .fl-ptask-main{display:flex; flex-direction:column; gap:2px; min-width:0;}
+.ascent-app .fl-ptask-name{font-size:13.5px;}
+.ascent-app .fl-ptask-meta{font-size:12px; color:var(--text-dim);}
+.ascent-app .fl-chip{flex:none; font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:12.5px; padding:3px 10px; border-radius:100px; border: 2px solid rgb(236, 72, 153); background:rgb(249, 168, 212); color:#1f2937;}
+.ascent-app .fl-pday-empty{margin:0 0 10px 10px; padding:6px 12px; font-size:12.5px; color:var(--text-dim);}
+
+/* Narrow screens: the column opens below the tasks' header instead of beside them */
+@media (max-width:980px){
+  .ascent-app .fl-layout{flex-direction:column;}
+  .ascent-app .fl-main{width:100%;}
+  .ascent-app .fl-side{order:-1; width:100%; max-height:0; transition:max-height .5s ease, opacity .3s ease, visibility 0s .5s;}
+  .ascent-app .fl-layout.open .fl-side{width:100%; max-height:1400px; margin:0 0 20px; transition:max-height .5s ease, opacity .4s ease .1s, visibility 0s;}
+  .ascent-app .fl-side-inner{width:100%;}
+}
+@media (prefers-reduced-motion: reduce){
+  .ascent-app .fl-side, .ascent-app .fl-expand, .ascent-app .fl-score .fl-chev, .ascent-app .fl-pday .fl-chev{transition:none !important;}
+}
