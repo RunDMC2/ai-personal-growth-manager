@@ -1,0 +1,95 @@
+/* Done tasks: flowing blue-to-pink gradient, matching left edge, glitter that drifts off the box,
+   a diagonal shimmer sweep, and a cursor spotlight.
+   Replaces the previous effects block in your CSS. */
+
+/* Lets the shimmer band's position be animated smoothly */
+@property --fl-p { syntax: "<percentage>"; inherits: false; initial-value: -15%; }
+
+/* One shared clock for the gradient colors. It runs once on .fl-main and every done row reads it,
+   so all rows fade blue <-> pink in perfect sync, no matter when each one appeared. */
+@property --fl-t { syntax: "<number>"; inherits: true; initial-value: 0; }
+.ascent-app .fl-main { animation: fl-clock 9s ease-in-out infinite alternate; }
+@keyframes fl-clock { from { --fl-t: 0; } to { --fl-t: 1; } }
+
+.ascent-app .asc-log-day .asc-log-task:has(.asc-pill.done) {
+  position: relative;
+  isolation: isolate; /* no overflow:hidden any more, so the glitter can spill outside the box */
+  /* Left edge follows the shared clock: blue at 0, pink at 1, in step with the gradient */
+  border-left-color: color-mix(in srgb, #8CCDF0 calc((1 - var(--fl-t)) * 100%), #F0A3C8);
+  /* Symmetric stops, drawn at 200% width and slid back and forth, so the colors drift without a seam */
+  background: linear-gradient(90deg,
+    rgba(96, 190, 255, 0.28), rgba(167, 139, 250, 0.16), rgba(244, 114, 182, 0.26),
+    rgba(167, 139, 250, 0.16), rgba(96, 190, 255, 0.28));
+  background-size: 200% 100%;
+  background-position: calc(var(--fl-t) * 100%) 0; /* slides with the shared clock */
+  transition: filter 0.25s ease;
+  opacity: 1; /* undo the 70% fade flight-log-additions.css puts on done rows */
+}
+/* Hover: brighter, plus a soft spotlight that follows the cursor (--mx / --my are set in TaskRow) */
+.ascent-app .asc-log-day .asc-log-task:has(.asc-pill.done):hover {
+  filter: saturate(1.3);
+  background-image:
+    radial-gradient(150px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.7), rgba(244, 114, 182, 0.15) 45%, transparent 72%),
+    linear-gradient(90deg,
+      rgba(96, 190, 255, 0.28), rgba(167, 139, 250, 0.16), rgba(244, 114, 182, 0.26),
+      rgba(167, 139, 250, 0.16), rgba(96, 190, 255, 0.28));
+  background-size: 100% 100%, 200% 100%;
+}
+/* Keep the text above the effect layers */
+.ascent-app .asc-log-task:has(.asc-pill.done) > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Sparkles: tiny pink / blue / lavender / white dots that drift left and twinkle */
+.ascent-app .asc-log-task:has(.asc-pill.done)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 8% 30%,  rgba(240, 130, 180, 0.75) 0 1.1px, transparent 2.2px),
+    radial-gradient(circle at 21% 74%, rgba(255, 255, 255, 0.9)  0 1.1px, transparent 2.2px),
+    radial-gradient(circle at 36% 22%, rgba(120, 200, 245, 0.75) 0 1.2px, transparent 2.4px),
+    radial-gradient(circle at 49% 68%, rgba(180, 160, 245, 0.75) 0 1.1px, transparent 2.2px),
+    radial-gradient(circle at 63% 28%, rgba(255, 255, 255, 0.9)  0 1.2px, transparent 2.4px),
+    radial-gradient(circle at 77% 76%, rgba(240, 130, 180, 0.75) 0 1px, transparent 2px),
+    radial-gradient(circle at 90% 38%, rgba(120, 200, 245, 0.75) 0 1.1px, transparent 2.2px);
+  background-size: 220px 100%;
+  filter: drop-shadow(0 0 2px rgba(167, 139, 250, 0.45));
+  animation: fl-drift 16s linear infinite, fl-twinkle 2.8s ease-in-out infinite;
+}
+
+/* Shimmer: a thin white diagonal band that eases in and out (exponential) from the NW corner to the SE,
+   then rests. Clipped to the row by its own rounded box. */
+.ascent-app .asc-log-task:has(.asc-pill.done)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg,
+    transparent calc(var(--fl-p) - 7%), rgba(255, 255, 255, 0.75) var(--fl-p), transparent calc(var(--fl-p) + 7%));
+  animation: fl-sheen 6s infinite;
+}
+/* Offset the rows so they don't all flash at once */
+.ascent-app .asc-log-day .asc-log-task:has(.asc-pill.done):nth-child(2n)::after { animation-delay: -2s; }
+.ascent-app .asc-log-day .asc-log-task:has(.asc-pill.done):nth-child(3n)::after { animation-delay: -4s; }
+
+@keyframes fl-drift { from { background-position: 0 0; } to { background-position: -220px 0; } }
+@keyframes fl-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.8; } }
+/* ~0.85s sweep (14% of 6s), ease-in-out-expo, then rest */
+@keyframes fl-sheen {
+  0%   { --fl-p: -15%; animation-timing-function: cubic-bezier(0.67, 0, 0.33, 1); }
+  14%  { --fl-p: 115%; }
+  100% { --fl-p: 115%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ascent-app .fl-main,
+  .ascent-app .asc-log-task:has(.asc-pill.done)::before,
+  .ascent-app .asc-log-task:has(.asc-pill.done)::after { animation: none; }
+}

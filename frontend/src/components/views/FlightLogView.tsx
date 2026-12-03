@@ -1,6 +1,7 @@
 "use client";
 
 import "../../ascent/styles/flight-log-additions.css";
+import "../../ascent/styles/done-task-effects.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // ----- Scheduler hook (unchanged) -----
@@ -292,6 +293,15 @@ function TaskRow(props: {
       draggable={draggable}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
+      onPointerMove={
+        task.done
+          ? (e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+              e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
+            }
+          : undefined
+      }
     >
       {/* Absolutely positioned in the row's left padding, so it never shifts the checkbox */}
       {task.do && !task.done && (
